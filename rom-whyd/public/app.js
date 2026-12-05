@@ -733,16 +733,18 @@ async function romProcessAudioQueue(){
    const progress={get textContent(){return ''},set textContent(v){if(romTrackUploads.get(row)===state)romTrackUploadStatus(row,v)}};
    try{
     const url=await uploadRomFile(state.file,'audio',progress);
+    if(romTrackUploads.get(row)!==state || !row.isConnected){state.resolve(null);continue;}
     state.url=url;state.status='done';
     if(romTrackUploads.get(row)===state)romTrackUploadStatus(row,'✓ Файл загружен — готов к публикации');
     state.resolve(url);
    }catch(err){
+    if(romTrackUploads.get(row)!==state || !row.isConnected){state.resolve(null);continue;}
     state.status='error';state.error=err;
     if(romTrackUploads.get(row)===state){romTrackUploadStatus(row,'Ошибка: '+err.message,true);row.querySelector('.romTrackDetails')?.classList.remove('hidden')}
     state.resolve(null);
-    // Stop on failure and settle queued jobs so publication never hangs.
-    for(const pendingRow of [...document.querySelectorAll('#releaseTracks [data-track-row]')]){const pending=romTrackUploads.get(pendingRow);if(pending?.status==='queued'){pending.status='blocked';romTrackUploadStatus(pendingRow,'Ожидает исправления ошибки предыдущего трека',true);pending.resolve(null)}}
-    break;
+    // Other tracks remain queued; continue processing them independently.
+
+    continue;
    }
   }
  }finally{romAudioWorkerRunning=false;}
@@ -750,7 +752,7 @@ async function romProcessAudioQueue(){
 function romStartTrackUpload(row,file){
  if(!file)return;
  const previous=romTrackUploads.get(row);
- if(previous?.status==='queued')previous.resolve(null);
+ if(previous && previous.status!=='done')previous.resolve(null);
  const state={file,url:'',status:'queued',promise:null,resolve:null};
  state.promise=new Promise(resolve=>{state.resolve=resolve});
  romTrackUploads.set(row,state);
@@ -758,13 +760,28 @@ function romStartTrackUpload(row,file){
  // Start after the batch has been inserted, preserving top-to-bottom order.
  queueMicrotask(romProcessAudioQueue);
 }
-function romTrackFileChanged(input){const row=input.closest('[data-track-row]'),file=input.files?.[0];if(!row)return;if(!file){romTrackUploads.delete(row);romTrackUploadStatus(row,'Выберите аудиофайл');return}if(!row.querySelector('[name="track_title"]').value.trim())row.querySelector('[name="track_title"]').value=romTrackName(file);row.querySelector('.romTrackFilename').textContent=file.name;romStartTrackUpload(row,file)}
-function romRetryTrack(button){const row=button.closest('[data-track-row]'),file=row?.querySelector('[name="track_audio"]')?.files?.[0];if(file){for(const r of document.querySelectorAll('#releaseTracks [data-track-row]')){const st=romTrackUploads.get(r);if(st?.status==='blocked')romStartTrackUpload(r,st.file)}romStartTrackUpload(row,file);romProcessAudioQueue()}}
-function romAddMultipleTracks(input){const form=document.querySelector('#addReleaseForm');if(!form)return;const files=[...input.files];input.value='';if(!files.length)return;const kind=form.elements.release_type.value,max=kind==='single'?2:30;const rows=[...form.querySelectorAll('[data-track-row]')];let empty=rows.find(r=>!r.querySelector('[name="track_audio"]').files.length&&!romTrackUploads.has(r));let count=rows.length-(empty?1:0);for(const file of files){if(count>=max){toast(`Добавлено максимум ${max} треков для выбранного типа релиза.`);break}let row;if(empty){row=empty;empty=null}else{form.querySelector('#releaseTracks').insertAdjacentHTML('beforeend',releaseTrackRow(count+1));row=form.querySelector('#releaseTracks').lastElementChild}const dt=new DataTransfer();dt.items.add(file);const audio=row.querySelector('[name="track_audio"]');audio.files=dt.files;romTrackFileChanged(audio);count++}updateReleaseTracks()}
-function updateReleaseTracks(){romSetupTrackSorting();const form=document.querySelector('#addReleaseForm');if(!form)return;const rows=[...form.querySelectorAll('[data-track-row]')],select=form.elements.release_type,kind=select.value;rows.forEach((row,i)=>{row.querySelector('.trackRowNumber').textContent=String(i+1);row.querySelector('.trackRemove').disabled=rows.length===1});const effective=kind==='single'&&rows.length===2?'multi_single':kind;const hint=form.querySelector('#releaseTypeHint');hint.textContent=kind==='single'&&rows.length===2?'Два трека — релиз автоматически станет мульти-синглом.':kind==='single'?'Сингл — один трек. Добавь второй для мульти-сингла.':kind==='ep'?'EP — добавляй композиции кнопкой ниже.':'Альбом — добавляй композиции кнопкой ниже.';form.querySelector('#releaseTypeEffective').textContent=effective==='multi_single'?'Мульти-сингл':kind==='single'?'Сингл':kind==='ep'?'EP':'Альбом';form.querySelector('#addTrackButton').disabled=kind==='single'&&rows.length>=2}
-function addReleaseTrack(){const form=document.querySelector('#addReleaseForm');if(!form)return;const n=form.querySelectorAll('[data-track-row]').length;if(n>=30||form.elements.release_type.value==='single'&&n>=2){toast('Для сингла максимум 2 трека. Для EP/альбома — до 30.');return}form.querySelector('#releaseTracks').insertAdjacentHTML('beforeend',releaseTrackRow(n+1));updateReleaseTracks()}
-function removeReleaseTrack(btn){const form=document.querySelector('#addReleaseForm');if(form.querySelectorAll('[data-track-row]').length<=1)return;btn.closest('[data-track-row]').remove();updateReleaseTracks()}
-function changeReleaseType(){const form=document.querySelector('#addReleaseForm');if(!form)return;const kind=form.elements.release_type.value;const rows=form.querySelectorAll('[data-track-row]');if(kind==='single'&&rows.length>2){if(!confirm('Для сингла допускается максимум 2 трека. Удалить остальные треки из формы?')){form.elements.release_type.value=form.dataset.previousType||'album';return}Array.from(rows).slice(2).forEach(r=>r.remove())}form.dataset.previousType=kind;updateReleaseTracks()}
+function romTrackFileChanged(input){const row=input.closest('[data-track-row]'),file=input.files?.[0];if(!row)return;if(!file){const old=romTrackUploads.get(row);old?.resolve(null);romTrackUploads.delete(row);romTrackUploadStatus(row,'Выберите аудиофайл');queueMicrotask(romProcessAudioQueue);return}if(!row.querySelector('[name="track_title"]').value.trim())row.querySelector('[name="track_title"]').value=romTrackName(file);row.querySelector('.romTrackFilename').textContent=file.name;romStartTrackUpload(row,file)}
+function romRetryTrack(button){const row=button.closest('[data-track-row]'),file=row?.querySelector('[name="track_audio"]')?.files?.[0];if(file)romStartTrackUpload(row,file)}
+function romAddMultipleTracks(input){const form=document.querySelector('#addReleaseForm');if(!form)return;const files=[...input.files];input.value='';if(!files.length)return;const kind=form.elements.release_type.value,max=30;const rows=[...form.querySelectorAll('[data-track-row]')];let empty=rows.find(r=>!r.querySelector('[name="track_audio"]').files.length&&!romTrackUploads.has(r));let count=rows.length-(empty?1:0);for(const file of files){if(count>=max){toast(`Добавлено максимум ${max} треков для выбранного типа релиза.`);break}let row;if(empty){row=empty;empty=null}else{form.querySelector('#releaseTracks').insertAdjacentHTML('beforeend',releaseTrackRow(count+1));row=form.querySelector('#releaseTracks').lastElementChild}const dt=new DataTransfer();dt.items.add(file);const audio=row.querySelector('[name="track_audio"]');audio.files=dt.files;romTrackFileChanged(audio);count++}updateReleaseTracks()}
+function updateReleaseTracks(){romSetupTrackSorting();const form=document.querySelector('#addReleaseForm');if(!form)return;const rows=[...form.querySelectorAll('[data-track-row]')],select=form.elements.release_type,kind=select.value;rows.forEach((row,i)=>{row.querySelector('.trackRowNumber').textContent=String(i+1);row.querySelector('.trackRemove').disabled=false});const effective=kind==='single'&&rows.length===2?'multi_single':kind;const hint=form.querySelector('#releaseTypeHint');hint.textContent=kind==='single'&&rows.length===2?'Два трека — релиз автоматически станет мульти-синглом.':kind==='single'?'Сингл — один трек. Добавь второй для мульти-сингла.':kind==='ep'?'EP — добавляй композиции кнопкой ниже.':'Альбом — добавляй композиции кнопкой ниже.';form.querySelector('#releaseTypeEffective').textContent=effective==='multi_single'?'Мульти-сингл':kind==='single'?'Сингл':kind==='ep'?'EP':'Альбом';form.querySelector('#addTrackButton').disabled=rows.length>=30}
+function addReleaseTrack(){const form=document.querySelector('#addReleaseForm');if(!form)return;const picker=form.querySelector('.romBatchTracks input[type=file]');if(picker){picker.click();return}toast('Не найдено поле выбора файлов. Обнови страницу.')}
+function removeReleaseTrack(btn){
+ const form=document.querySelector('#addReleaseForm');if(!form)return;
+ const row=btn.closest('[data-track-row]');if(!row)return;
+ const state=romTrackUploads.get(row);
+ if(state){state.resolve(null);romTrackUploads.delete(row)}
+ if(form.querySelectorAll('[data-track-row]').length>1){row.remove()}
+ else{
+  row.querySelector('[name=track_title]').value='';
+  row.querySelector('[name=track_featuring]').value='';
+  row.querySelector('[name=track_audio]').value='';
+  row.querySelector('.romTrackFilename').textContent='Нет файла';
+  row.querySelector('.romTrackDetails')?.classList.add('hidden');
+  romTrackUploadStatus(row,'Выберите аудиофайл');
+ }
+ updateReleaseTracks();queueMicrotask(romProcessAudioQueue);
+}
+function changeReleaseType(){const form=document.querySelector('#addReleaseForm');if(!form)return;const kind=form.elements.release_type.value;const rows=form.querySelectorAll('[data-track-row]');if(kind==='single'&&rows.length>2){if(!confirm('Для сингла допускается максимум 2 трека. Удалить остальные треки из формы?')){form.elements.release_type.value=form.dataset.previousType||'album';return}Array.from(rows).slice(2).forEach(r=>{romTrackUploads.get(r)?.resolve(null);romTrackUploads.delete(r);r.remove()})}form.dataset.previousType=kind;updateReleaseTracks()}
 async function submitRomUpload(e,endpoint){e.preventDefault();const form=e.currentTarget,btn=form.querySelector('button[type=submit]');btn.disabled=true;try{
  romSyncReleaseDate(form.querySelector('.romDateEditor'));const data=Object.fromEntries(new FormData(form));data.platform_links=romPlatformLinksFromForm(form);const cover=form.elements.cover_file.files[0];
  if(endpoint==='/api/albums'||endpoint==='/api/submissions'){
