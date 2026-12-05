@@ -170,11 +170,50 @@ async function logout() {
   toast("Вы вышли.");
 }
 
+// Читаемые адреса релизов. ID остаётся внутренним идентификатором.
+let romAlbumIndex = [];
+const romCyrillic = {а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',і:'i',ї:'yi',є:'ye',ґ:'g'};
+function romSlug(title) {
+  return [...String(title || '').toLowerCase()].map(c => romCyrillic[c] ?? c)
+    .join('').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'release';
+}
+function romAlbumHash(album) {
+  const slug = romSlug(album.title);
+  const matches = romAlbumIndex.filter(a => romSlug(a.title) === slug);
+  // При совпадающих названиях ID обеспечивает уникальность.
+  return '#' + (matches.length > 1 ? `${slug}-${Number(album.id)}` : slug);
+}
+async function romResolveAlbumHash(hash) {
+  const old = /^album-(\d+)$/.exec(hash);
+  if (old) return Number(old[1]);
+  if (!hash || ['best','new','news','about'].includes(hash)) return null;
+  if (!romAlbumIndex.length) {
+    try { romAlbumIndex = (await api('/api/albums')).albums || []; } catch { return null; }
+  }
+  const found = romAlbumIndex.find(a => romAlbumHash(a).slice(1) === hash);
+  return found ? Number(found.id) : null;
+}
+async function romNavigateHash() {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const id = await romResolveAlbumHash(hash);
+  if (id) return openAlbum(id);
+  if (['best','new','news','about'].includes(hash)) return renderPage(hash);
+  if (hash) return; // Не показываем главную вместо неизвестного релиза.
+  $('#releasePage').classList.add('hidden');
+  $('#pageView').classList.add('hidden');
+  $('#homeView').classList.remove('hidden');
+  document.body.classList.remove('releaseOpen');
+  setActiveNav('');
+  romScheduleBackground();
+}
+
 let latestAlbumId = null;
 
 async function loadAlbums() {
   try {
     const data = await api("/api/albums");
+    romAlbumIndex = data.albums || [];
     const album = data.albums?.[0];
     const card = $("#featuredRelease");
 
@@ -391,8 +430,7 @@ function romAudioInit(){
 function romRatingColor(score){const n=Math.max(1,Math.min(90,Number(score)||1));const hue=Math.round((n-1)/89*120);return `hsl(${hue} 95% 53%)`}
 function romTheme(theme){return ['none','aurora','glow','waves'].includes(theme)?theme:'none'}
 function romBrightenColor(hex){
- const safe=romSafeColor(hex);
- return '#'+[1,3,5].map(i=>Math.min(255,parseInt(safe.slice(i,i+2),16)*2).toString(16).padStart(2,'0')).join('');
+ return romSafeColor(hex);
 }
 function romSafeColor(color){return /^#[0-9a-f]{6}$/i.test(String(color||''))?String(color).toLowerCase():'#8bff72'}
 function romClampReleaseRgb(hex){
@@ -402,11 +440,11 @@ function romClampReleaseRgb(hex){
 function romRgbControls(color='#466446'){
  const c=romSafeColor(color);
  const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
- return `<fieldset class="romRgbEditor"><legend>Цвет фона релиза</legend><p class="romRgbDescription">Выбери оттенок на палитре. Максимум 100 для каждого канала RGB.</p><label class="romRgbPreview"><input class="romRgbHex" type="color" aria-label="Выбрать цвет фона" value="${c}" oninput="romRgbFromColor(this)" onchange="romRgbFromColor(this)"><span class="romRgbDisplay"><strong class="romRgbCode">${c.toUpperCase()}</strong><small class="romRgbNumbers">R ${r} · G ${g} · B ${b}</small></span></label><input name="background_color" type="hidden" value="${c}"></fieldset>`;
+ return `<fieldset class="romRgbEditor"><legend>Цвет фона релиза</legend><p class="romRgbDescription">Выбери любой цвет из полной палитры RGB (0–255).</p><label class="romRgbPreview"><input class="romRgbHex" type="color" aria-label="Выбрать цвет фона" value="${c}" oninput="romRgbFromColor(this)" onchange="romRgbFromColor(this)"><span class="romRgbDisplay"><strong class="romRgbCode">${c.toUpperCase()}</strong><small class="romRgbNumbers">R ${r} · G ${g} · B ${b}</small></span></label><input name="background_color" type="hidden" value="${c}"></fieldset>`;
 }
 function romRgbFromColor(input){
  const root=input.closest('.romRgbEditor');if(!root)return;
- const color=romClampReleaseRgb(input.value);
+ const color=romSafeColor(input.value);
  input.value=color;
  root.querySelector('[name="background_color"]').value=color;
  root.querySelector('.romRgbCode').textContent=color.toUpperCase();
@@ -528,7 +566,7 @@ async function openAlbum(id) {
   const composer=$('#ratingComposer');
   if(composer){const updateAverage=()=>{const inputs=[...composer.querySelectorAll('[data-track-id]')],scores=inputs.map(x=>Number(x.value));const out=composer.querySelector('#romTrackAverageValue');if(out)out.textContent=scores.length&&scores.every(x=>Number.isInteger(x)&&x>=1&&x<=90)?String(Math.round(scores.reduce((a,b)=>a+b,0)/scores.length)):'—';};composer.addEventListener('input',updateAverage);updateAverage();}
   if(composer)composer.addEventListener('submit',async e=>{e.preventDefault();const btn=composer.querySelector('[type="submit"]');btn.disabled=true;try{const f=new FormData(composer);await api('/api/reviews',{method:'POST',body:JSON.stringify({album_id:id,rating:Number(f.get('rating')),track_ratings:[...composer.querySelectorAll('[data-track-id]')].map(input=>({track_id:Number(input.dataset.trackId),rating:Number(input.value)})),anonymous:f.get('anonymous')==='1',title:String(f.get('title')||'').trim(),body:String(f.get('body')||'').trim()})});toast('Оценка опубликована!');await openAlbum(id);await loadAlbums()}catch(err){toast(err.message)}finally{btn.disabled=false}});
-  $('#homeView').classList.add('hidden');$('#pageView').classList.add('hidden');$('#releasePage').classList.remove('hidden');$('#releasePage').classList.remove('romPageEnter');setActiveNav('');document.body.classList.add('releaseOpen');history.replaceState({albumId:id},'',`/#album-${id}`);window.scrollTo(0,0);romEnterPage('#releasePage');romScheduleBackground();
+  $('#homeView').classList.add('hidden');$('#pageView').classList.add('hidden');$('#releasePage').classList.remove('hidden');$('#releasePage').classList.remove('romPageEnter');setActiveNav('');document.body.classList.add('releaseOpen');history.replaceState({albumId:id},'',`/${romAlbumHash(a)}`);window.scrollTo(0,0);romEnterPage('#releasePage');romScheduleBackground();
  }catch(err){if(albumRequest===romPageRequest)toast('Не удалось загрузить релиз: '+err.message)}
 }
 
@@ -959,28 +997,13 @@ async function romDeleteNews(id){
 }
 async function setArtist(id,is_artist){try{await api(`/api/admin/users/${id}/artist`,{method:'PATCH',body:JSON.stringify({is_artist})});toast('Роль обновлена');await loadMe();showTestPanel()}catch(e){toast(e.message)}}
 
-window.addEventListener("popstate", () => {
-  if (location.hash.startsWith("#album-")) {
-    const id = Number(location.hash.slice(7));
-    if (id) openAlbum(id);
-  } else if (['best', 'new', 'news', 'about'].includes(location.hash.slice(1))) {
-    renderPage(location.hash.slice(1));
-  } else {
-    $('#releasePage').classList.add('hidden');
-    $('#pageView').classList.add('hidden');
-    $('#homeView').classList.remove('hidden');
-    document.body.classList.remove('releaseOpen');
-    setActiveNav('');
-  }
-  romScheduleBackground();
-});
+window.addEventListener('popstate', () => { void romNavigateHash(); });
+window.addEventListener('hashchange', () => { void romNavigateHash(); });
 
 (async function init() {
   try{await loadMe()}catch(e){toast('Не удалось подключиться к API: '+e.message)}
   await loadAlbums();
-  const initialHash=location.hash.slice(1);
-  if(/^album-\d+$/.test(initialHash))await openAlbum(Number(initialHash.slice(6)));
-  else if(['best','new','news','about'].includes(initialHash))await renderPage(initialHash);
+  await romNavigateHash();
   romScheduleBackground();
   const verify = new URLSearchParams(location.search).get('verify');
   if(verify==='success'){toast('Почта подтверждена!');await loadMe();history.replaceState({},'','/')}

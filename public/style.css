@@ -2283,3 +2283,15 @@ body.romGridActive::after{content:"";pointer-events:none;position:fixed;left:0;r
 .romBatchTracks{padding:12px 15px;gap:6px}
 .romBatchTracks small{font-size:12px}
 @media(max-width:650px){.romCompactTrack{gap:7px}.romTrackFilename{width:70px;font-size:10px}.romCompactTrack .trackRowNumber{width:15px}.romTrackDetails{padding-left:12px}}
+
+/* ROM cinematic ambient + smoothly expanding player (December 2026) */
+#releasePage .romPlayer{transition:background-color .42s ease,border-color .42s ease,box-shadow .42s ease,transform .32s ease;will-change:background-color}
+#releasePage .romPlayer.is-open{box-shadow:0 10px 32px rgba(0,0,0,.2),0 0 24px color-mix(in srgb,var(--rom-player-color,#b8ff6a) 12%,transparent)!important}
+#releasePage .romPlayerExpanded{transition:max-width .5s cubic-bezier(.22,1,.36,1),opacity .38s ease,visibility .38s ease!important}
+#releasePage .romPlay{transition:transform .28s cubic-bezier(.22,1,.36,1),background-color .3s ease,box-shadow .3s ease!important}
+#releasePage .romPlay:hover{transform:scale(1.075)}
+#releasePage .romPlay:active{transform:scale(.94)}
+#releasePage .romSeek::-webkit-slider-thumb,#releasePage .romVolume::-webkit-slider-thumb{transition:box-shadow .2s ease,transform .2s ease}
+#releasePage .romSeek:hover::-webkit-slider-thumb,#releasePage .romVolume:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px color-mix(in srgb,var(--rom-player-color,#b8ff6a) 20%,transparent)}
+body.romGridActive #romGridCanvas{opacity:1!important;transition:opacity .8s ease!important}
+@media(prefers-reduced-motion:reduce){#releasePage .romPlayer,#releasePage .romPlayerExpanded,#releasePage .romPlay{transition:none!important}}
