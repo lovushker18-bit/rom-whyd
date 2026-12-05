@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ROM — Rate Our Music. Оценивай релизы и открывай новую музыку.">
+  <meta name="theme-color" content="#090a09">
+  <title>ROM — Rate Our Music</title>
+  <link rel="icon" type="image/png" sizes="80x80" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <canvas id="romGridCanvas" aria-hidden="true"></canvas>
+  <header class="topbar">
+    <a class="logo" href="/" onclick="goHome(); return false;">ROM</a>
+    <nav aria-label="Основная навигация">
+      <a href="#best" data-page="best" onclick="navigatePage(event, 'best')">Лучшие релизы</a>
+      <a href="#new" data-page="new" onclick="navigatePage(event, 'new')">Новые релизы</a>
+      <a href="#news" data-page="news" onclick="navigatePage(event, 'news')">Новости</a>
+      <a href="#about" data-page="about" onclick="navigatePage(event, 'about')">О ROM</a>
+    </nav>
+    <div id="authArea" class="authArea">
+      <button class="ghost" onclick="openAuth()">Войти</button>
+      <button class="button authRegister" onclick="openAuth(true)">Создать аккаунт</button>
+    </div>
+  </header>
+
+  <main id="homeView" class="homeView">
+    <section class="hero">
+      <div class="heroCopy">
+        
+        <h1><span class="initial">R</span>ate <span class="initial">O</span>ur<br><span class="initial">M</span>usic<span class="heroDot">.</span></h1>
+        <p class="heroText">Место, где музыка получает свою оценку. Изучай альбомы, сравнивай мнения и открывай релизы, которые захочется переслушивать.</p>
+        <div class="heroActions">
+          <button class="button" id="listenLatest" onclick="listenLatestRelease()">Слушать</button>
+          <button class="button secondary" id="heroRegister" onclick="openAuth(true)">Создать аккаунт</button>
+        </div>
+      </div>
+
+      <article class="heroCard" id="featuredRelease" aria-label="Последний релиз" tabindex="0" role="button" onclick="listenLatestRelease()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();listenLatestRelease()}">
+        <div class="featuredCover fakeCover" id="featuredCover"><span class="romNewFlag">NEW</span><span class="coverPlaceholder">ROM</span></div>
+        <div class="featuredInfo">
+          <p class="featuredLabel">Последний релиз <span class="liveDot"></span></p>
+          <div class="featuredMeta">
+            <div class="featuredNames">
+              <h2 id="featuredTitle">Загрузка релиза…</h2>
+              <p id="featuredArtist"> </p>
+            </div>
+            <div class="featuredScore" aria-label="Оценка релиза">
+              <strong id="featuredScore">?/90</strong>
+              <span>ОЦЕНКА</span>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <footer class="romHomeFooter" aria-label="Ссылки и информация"><span class="romHomeCopyright">© lovushker, 2026</span><nav class="romHomeFooterLinks"><a href="#faq-user" onclick="romOpenInfoPage(event,'faq-user')">FAQ для пользователя</a><a href="#faq-artist" onclick="romOpenInfoPage(event,'faq-artist')">FAQ для артиста</a><a href="#help" onclick="romOpenInfoPage(event,'help')">Помощь</a></nav></footer>
+  </main>
+
+  <main id="pageView" class="pageView hidden"></main>
+
+  <main id="releasePage" class="releasePage hidden">
+    <div class="releaseTopbar"><span></span><button class="ghost" onclick="romGoBack()">← Назад</button></div>
+    <div id="releaseContent"></div>
+  </main>
+
+  <div id="authModal" class="modal hidden">
+    <div class="modalBackdrop" onclick="closeAuth()"></div>
+    <div class="modalCard">
+      <button class="close" onclick="closeAuth()">×</button>
+      <div id="authContent"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="/grid.js" defer></script>
+  <script src="/app.js"></script>
+<script type="module">import {upload} from "https://esm.sh/@vercel/blob@2/client"; window.romBlobUpload=upload;</script>
+</body>
+</html>
