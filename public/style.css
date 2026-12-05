@@ -2258,3 +2258,28 @@ body.romGridActive::after{content:"";pointer-events:none;position:fixed;left:0;r
 .romDateEditor .romDateLabel{font-weight:600}
 .romDateEditor .romDateHelp{display:block;margin-top:8px;opacity:.7;line-height:1.5}
 .romDateEditor .romDateManual .todayButton{white-space:nowrap}
+
+/* Compact, sortable upload tracklist */
+#releaseTracks{display:flex;flex-direction:column;gap:0;margin:8px 0 14px}
+#releaseTracks .releaseTrackRow{display:block;padding:0 10px;background:#121712;border:0;border-bottom:1px solid #354135;border-radius:0;min-width:0}
+#releaseTracks .releaseTrackRow:first-child{border-top:1px solid #354135}
+.romCompactTrack{display:flex;align-items:center;gap:12px;min-height:65px}
+.romDragHandle{cursor:grab;color:#9eaf99;font-size:23px;touch-action:none;user-select:none;flex:none}
+.romDragHandle:active{cursor:grabbing}
+.romCompactTrack .trackRowNumber{width:24px;text-align:center;color:#c1ef9d;font-size:14px;flex:none}
+.romCompactMain{flex:1;min-width:0}
+.romCompactMain input[name="track_title"]{width:100%;height:34px;padding:7px 10px!important;border-radius:6px!important;font-weight:650;font-size:14px!important}
+.romCompactMain .romTrackProgress{margin:4px 0 0;font-size:11px;line-height:1.2;color:#8ca888}
+.romTrackFilename{width:125px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aab6a7;font-size:12px}
+.romTrackDetailsButton{background:transparent;color:#a4b9a2;border:0;cursor:pointer;font-size:20px;padding:6px}
+.romCompactTrack .trackRemove{border:0;background:transparent;font-size:17px;padding:5px 8px}
+.romTrackDetails{padding:10px 12px 15px 48px;display:grid;gap:10px}
+.romTrackDetails.hidden{display:none}
+.romTrackDetails label{font-size:12px;margin:0}
+.romTrackDetails input{margin-top:5px}
+.releaseTrackRow.romDragging{opacity:.42;border:1px dashed #b6f67d!important}
+.releaseTrackRow.romUploadDone .romTrackProgress{color:#b4fa83}
+.releaseTrackRow.romUploadError .romTrackProgress{color:#ff8585}
+.romBatchTracks{padding:12px 15px;gap:6px}
+.romBatchTracks small{font-size:12px}
+@media(max-width:650px){.romCompactTrack{gap:7px}.romTrackFilename{width:70px;font-size:10px}.romCompactTrack .trackRowNumber{width:15px}.romTrackDetails{padding-left:12px}}
