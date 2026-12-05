@@ -427,23 +427,33 @@ function romReleaseDate(value){
  return raw;
 }
 function romReleaseDateFields(value=''){
- const raw=String(value||'').trim(),mode=raw==='unknown'||!raw?'unknown':/^\d{4}$/.test(raw)?'year':/^\d{4}-\d{2}$/.test(raw)?'month':'full';
- const full=mode==='full'?raw:'',month=mode==='month'?raw:'',year=mode==='year'?raw:'';
- return `<div class="romDateEditor"><label>Точность даты релиза<select class="romDateMode" onchange="romChangeReleaseDateMode(this)"><option value="full" ${mode==='full'?'selected':''}>День, месяц и год</option><option value="month" ${mode==='month'?'selected':''}>Месяц и год</option><option value="year" ${mode==='year'?'selected':''}>Только год</option><option value="unknown" ${mode==='unknown'?'selected':''}>Неизвестно</option></select></label><div class="romDateFields"><div class="releaseDateRow romDateFull" ${mode!=='full'?'hidden':''}><input type="date" value="${escapeAttr(full)}"><button type="button" class="todayButton" onclick="setReleaseToday(this)">Сегодня</button></div><input class="romDateMonth" type="month" value="${escapeAttr(month)}" ${mode!=='month'?'hidden':''}><input class="romDateYear" type="number" min="1000" max="9999" step="1" inputmode="numeric" placeholder="Например, 2024" value="${escapeAttr(year)}" ${mode!=='year'?'hidden':''}></div><input type="hidden" name="release_date" value="${escapeAttr(raw||'unknown')}"></div>`;
-}
-function romChangeReleaseDateMode(select){
- const root=select.closest('.romDateEditor'),mode=select.value;
- for(const [kind,cls] of [['full','.romDateFull'],['month','.romDateMonth'],['year','.romDateYear']])root.querySelector(cls).hidden=kind!==mode;
- romSyncReleaseDate(root);
+ const raw=String(value||'').trim();
+ const parts=/^\d{4}(?:-\d{2})?(?:-\d{2})?$/.test(raw)?raw.split('-'):[];
+ const [year='',month='',day='']=parts;
+ return `<div class="romDateEditor"><span class="romDateLabel">Дата релиза</span><div class="romDateManual"><label>День<input class="romDateDay" type="text" inputmode="numeric" maxlength="2" placeholder="ДД" value="${escapeAttr(day)}"></label><label>Месяц<input class="romDateMonth" type="text" inputmode="numeric" maxlength="2" placeholder="ММ" value="${escapeAttr(month)}"></label><label>Год<input class="romDateYear" type="text" inputmode="numeric" maxlength="4" placeholder="ГГГГ" value="${escapeAttr(year)}"></label><button type="button" class="todayButton" onclick="setReleaseToday(this)">Сегодня</button></div><small class="romDateHelp">Можно указать только год или месяц и год. Если оставить всё пустым, будет сегодняшняя дата.</small><input type="hidden" name="release_date" value="${escapeAttr(raw==='unknown'?'':raw)}"></div>`;
 }
 function romSyncReleaseDate(root){
- const mode=root.querySelector('.romDateMode').value;
- const val=mode==='unknown'?'unknown':mode==='full'?root.querySelector('.romDateFull input').value:mode==='month'?root.querySelector('.romDateMonth').value:root.querySelector('.romDateYear').value.trim();
+ if(!root)return;
+ const day=root.querySelector('.romDateDay').value.trim();
+ const month=root.querySelector('.romDateMonth').value.trim();
+ const year=root.querySelector('.romDateYear').value.trim();
+ const pad=v=>v.padStart(2,'0');
+ const today=()=>{const now=new Date();return `${now.getFullYear()}-${pad(String(now.getMonth()+1))}-${pad(String(now.getDate()))}`};
+ let val;
+ if(!day&&!month&&!year)val=today();
+ else{
+  if(!/^\d{4}$/.test(year)||Number(year)<1000)throw Error('Укажи год четырьмя цифрами.');
+  if(day&&!month)throw Error('Чтобы указать день, введи также месяц.');
+  if(month&&(!/^\d{1,2}$/.test(month)||Number(month)<1||Number(month)>12))throw Error('Месяц должен быть от 1 до 12.');
+  if(day){
+   if(!/^\d{1,2}$/.test(day)||Number(day)<1)throw Error('Некорректный день релиза.');
+   const dt=new Date(Date.UTC(Number(year),Number(month)-1,Number(day)));
+   if(dt.getUTCFullYear()!==Number(year)||dt.getUTCMonth()!==Number(month)-1||dt.getUTCDate()!==Number(day))throw Error('Такой даты не существует.');
+  }
+  val=year+(month?'-'+pad(month):'')+(day?'-'+pad(day):'');
+ }
  root.querySelector('[name="release_date"]').value=val;
- if(mode==='unknown')return;
- if(mode==='full'&&!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(val))throw Error('Укажи полную дату релиза.');
- if(mode==='month'&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(val))throw Error('Укажи месяц и год релиза.');
- if(mode==='year'&&!/^[1-9]\d{3}$/.test(val))throw Error('Укажи год релиза (четыре цифры).');
+ return val;
 }
 
 async function romVoteReview(reviewId,vote,button){
@@ -676,11 +686,14 @@ async function uploadRomFile(file,kind,button){
  }finally{if(button)button.textContent=original;}
 }
 function setReleaseToday(button){
- const input=button.closest('.releaseDateRow')?.querySelector('input[type="date"]');
- if(!input)return;
- const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000);
- input.value=local.toISOString().slice(0,10);input.dispatchEvent(new Event('change',{bubbles:true}));
+ const root=button.closest('.romDateEditor');if(!root)return;
+ const now=new Date();
+ root.querySelector('.romDateDay').value=String(now.getDate()).padStart(2,'0');
+ root.querySelector('.romDateMonth').value=String(now.getMonth()+1).padStart(2,'0');
+ root.querySelector('.romDateYear').value=String(now.getFullYear());
+ romSyncReleaseDate(root);
 }
+
 function coverFilePreview(input,target){const f=input.files?.[0],img=document.querySelector(target);if(!img)return;if(!f){img.classList.add('hidden');return}if(f.size>4*1024*1024){toast('Обложка должна быть до 4 МБ');input.value='';return}img.src=URL.createObjectURL(f);img.classList.remove('hidden')}
 
 // External release platforms: allow only the platform's own HTTPS domains.
@@ -691,7 +704,20 @@ function romPlatformButtons(links){if(!links||typeof links!=='object')return '';
 
 const AUDIO_ACCEPT='.mp3,.flac,.wav,audio/mpeg,audio/flac,audio/wav,audio/x-wav';
 function releaseFormHtml(submission=false){return `<label>Исполнитель<input name="artist_name" maxlength="120" required placeholder="Имя исполнителя" value="${submission?escapeAttr(currentUser.username):''}"></label><label>Featuring (необязательно)<input name="featuring" maxlength="250" placeholder="Например: Artist A, Artist B"></label><label>Продюсер (необязательно)<input name="producer" maxlength="150" placeholder="Ник продюсера · prod. by"></label><label>Название ${submission?'трека':'релиза'}<input name="title" maxlength="${submission?150:200}" required placeholder="Название"></label><label>Обложка · PNG/JPG до 4 МБ<input type="file" name="cover_file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" onchange="coverFilePreview(this,'#uploadCoverPreview')"></label>${submission?`<label>Аудио · MP3/FLAC/WAV до 40 МБ<input type="file" name="audio_file" accept="${AUDIO_ACCEPT}" required></label>`:''}`}
-function releaseTrackRow(i){return `<div class="releaseTrackRow" data-track-row><div class="trackRowHead"><strong class="trackRowNumber">Трек ${i}</strong><button class="trackRemove" type="button" onclick="removeReleaseTrack(this)" aria-label="Удалить трек">✕</button></div><label>Название трека<input name="track_title" maxlength="200" required placeholder="Название композиции"></label><label>Featuring трека (необязательно)<input name="track_featuring" maxlength="250" placeholder="Приглашённый исполнитель"></label><label>Аудиофайл · MP3, FLAC или WAV до 40 МБ<input type="file" name="track_audio" accept="${AUDIO_ACCEPT}" required></label></div>`}
+const romTrackUploads=new WeakMap();
+function romTrackName(file){return file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim().slice(0,200)}
+function releaseTrackRow(i){return `<div class="releaseTrackRow" data-track-row><div class="trackRowHead"><strong class="trackRowNumber">Трек ${i}</strong><button class="trackRemove" type="button" onclick="removeReleaseTrack(this)" aria-label="Удалить трек">✕</button></div><label>Название трека<input name="track_title" maxlength="200" required placeholder="Название композиции"></label><label>Featuring трека (необязательно)<input name="track_featuring" maxlength="250" placeholder="Приглашённый исполнитель"></label><label>Аудиофайл · MP3, FLAC или WAV до 40 МБ<input type="file" name="track_audio" accept="${AUDIO_ACCEPT}" onchange="romTrackFileChanged(this)"></label><div class="romTrackProgress" aria-live="polite">Выберите файл — загрузка начнётся автоматически</div><button type="button" class="romTrackRetry hidden" onclick="romRetryTrack(this)">Повторить загрузку</button></div>`}
+function romTrackUploadStatus(row,text,error=false){const el=row.querySelector('.romTrackProgress');if(el){el.textContent=text;el.classList.toggle('romTrackError',error)}row.querySelector('.romTrackRetry')?.classList.toggle('hidden',!error)}
+function romStartTrackUpload(row,file){
+ if(!file)return;
+ const state={file,url:'',status:'uploading',promise:null};romTrackUploads.set(row,state);
+ const statusButton={get textContent(){return ''},set textContent(v){if(romTrackUploads.get(row)===state)romTrackUploadStatus(row,v)}};
+ romTrackUploadStatus(row,'Подготовка загрузки…');
+ state.promise=uploadRomFile(file,'audio',statusButton).then(url=>{state.url=url;state.status='done';if(romTrackUploads.get(row)===state)romTrackUploadStatus(row,'✓ Файл загружен — готов к публикации');return url}).catch(err=>{state.status='error';state.error=err;if(romTrackUploads.get(row)===state)romTrackUploadStatus(row,'Ошибка: '+err.message,true);return null});
+}
+function romTrackFileChanged(input){const row=input.closest('[data-track-row]'),file=input.files?.[0];if(!row)return;if(!file){romTrackUploads.delete(row);romTrackUploadStatus(row,'Выберите аудиофайл');return}if(!row.querySelector('[name="track_title"]').value.trim())row.querySelector('[name="track_title"]').value=romTrackName(file);romStartTrackUpload(row,file)}
+function romRetryTrack(button){const row=button.closest('[data-track-row]'),file=row?.querySelector('[name="track_audio"]')?.files?.[0];if(file)romStartTrackUpload(row,file)}
+function romAddMultipleTracks(input){const form=document.querySelector('#addReleaseForm');if(!form)return;const files=[...input.files];input.value='';if(!files.length)return;const kind=form.elements.release_type.value,max=kind==='single'?2:30;const rows=[...form.querySelectorAll('[data-track-row]')];let empty=rows.find(r=>!r.querySelector('[name="track_audio"]').files.length&&!romTrackUploads.has(r));let count=rows.length-(empty?1:0);for(const file of files){if(count>=max){toast(`Добавлено максимум ${max} треков для выбранного типа релиза.`);break}let row;if(empty){row=empty;empty=null}else{form.querySelector('#releaseTracks').insertAdjacentHTML('beforeend',releaseTrackRow(count+1));row=form.querySelector('#releaseTracks').lastElementChild}const dt=new DataTransfer();dt.items.add(file);const audio=row.querySelector('[name="track_audio"]');audio.files=dt.files;romTrackFileChanged(audio);count++}updateReleaseTracks()}
 function updateReleaseTracks(){const form=document.querySelector('#addReleaseForm');if(!form)return;const rows=[...form.querySelectorAll('[data-track-row]')],select=form.elements.release_type,kind=select.value;rows.forEach((row,i)=>{row.querySelector('.trackRowNumber').textContent=`Трек ${i+1}`;row.querySelector('.trackRemove').disabled=rows.length===1});const effective=kind==='single'&&rows.length===2?'multi_single':kind;const hint=form.querySelector('#releaseTypeHint');hint.textContent=kind==='single'&&rows.length===2?'Два трека — релиз автоматически станет мульти-синглом.':kind==='single'?'Сингл — один трек. Добавь второй для мульти-сингла.':kind==='ep'?'EP — добавляй композиции кнопкой ниже.':'Альбом — добавляй композиции кнопкой ниже.';form.querySelector('#releaseTypeEffective').textContent=effective==='multi_single'?'Мульти-сингл':kind==='single'?'Сингл':kind==='ep'?'EP':'Альбом';form.querySelector('#addTrackButton').disabled=kind==='single'&&rows.length>=2}
 function addReleaseTrack(){const form=document.querySelector('#addReleaseForm');if(!form)return;const n=form.querySelectorAll('[data-track-row]').length;if(n>=30||form.elements.release_type.value==='single'&&n>=2){toast('Для сингла максимум 2 трека. Для EP/альбома — до 30.');return}form.querySelector('#releaseTracks').insertAdjacentHTML('beforeend',releaseTrackRow(n+1));updateReleaseTracks()}
 function removeReleaseTrack(btn){const form=document.querySelector('#addReleaseForm');if(form.querySelectorAll('[data-track-row]').length<=1)return;btn.closest('[data-track-row]').remove();updateReleaseTracks()}
@@ -701,9 +727,11 @@ async function submitRomUpload(e,endpoint){e.preventDefault();const form=e.curre
  if(endpoint==='/api/albums'||endpoint==='/api/submissions'){
   const rows=[...form.querySelectorAll('[data-track-row]')];if(!rows.length||rows.length>30)throw Error('Добавь от 1 до 30 треков.');
   const kind=form.elements.release_type.value;if(kind==='single'&&rows.length>2)throw Error('У сингла максимум два трека.');
-  const tracks=[];for(let i=0;i<rows.length;i++){const row=rows[i],file=row.querySelector('[name="track_audio"]').files[0];if(!file)throw Error(`Загрузи аудио для трека ${i+1}`);tracks.push({title:row.querySelector('[name="track_title"]').value.trim(),featuring:row.querySelector('[name="track_featuring"]').value.trim(),file})}
+  const tracks=[];for(let i=0;i<rows.length;i++){const row=rows[i],file=row.querySelector('[name="track_audio"]').files[0];if(!file)throw Error(`Загрузи аудио для трека ${i+1}`);tracks.push({title:row.querySelector('[name="track_title"]').value.trim(),featuring:row.querySelector('[name="track_featuring"]').value.trim(),file,row})}
   data.cover_url=cover?await uploadRomFile(cover,'cover',btn):'';
-  data.tracks=[];for(let i=0;i<tracks.length;i++){btn.textContent=`Трек ${i+1} из ${tracks.length}…`;const t=tracks[i];data.tracks.push({title:t.title,featuring:t.featuring,audio_url:await uploadRomFile(t.file,'audio',btn)})}
+  data.tracks=[];for(let i=0;i<tracks.length;i++){const t=tracks[i],state=romTrackUploads.get(t.row);if(!state||state.file!==t.file)romStartTrackUpload(t.row,t.file)}
+  btn.textContent='Ожидание загрузки аудио…';await Promise.all(tracks.map(t=>romTrackUploads.get(t.row).promise));
+  for(const t of tracks){const state=romTrackUploads.get(t.row);if(!state||state.status!=='done'||!state.url)throw Error(`Не удалось загрузить «${t.title}». Нажми «Повторить загрузку» возле трека и попробуй снова.`);data.tracks.push({title:t.title,featuring:t.featuring,audio_url:state.url})}
   data.release_type=kind==='single'&&tracks.length===2?'multi_single':kind;
   delete data.cover_file;delete data.track_title;delete data.track_featuring;delete data.track_audio;
  }
@@ -712,7 +740,7 @@ async function submitRomUpload(e,endpoint){e.preventDefault();const form=e.curre
 }
 async function showAddRelease(){
  if(!currentUser?.is_verified&&!currentUser?.is_admin)return toast('Нужна галочка подтверждённого автора');
- accountPage('Добавить релиз',`<p class="studioLead">Заполни данные релиза и добавь треки, как в кабинете музыкального дистрибьютора.</p><div class="studioGrid"><form id="addReleaseForm" class="settingsCard form studioForm">${releaseFormHtml(false)}<label>Тип релиза<select name="release_type" onchange="changeReleaseType()"><option value="single">Сингл</option><option value="ep">EP</option><option value="album">Альбом</option></select></label><div class="releaseTypeInfo"><span id="releaseTypeEffective">Сингл</span><p id="releaseTypeHint"></p></div>${romReleaseDateFields()}${romRgbControls()}${romPlatformFields()}<label>Комментарий автора (необязательно)<textarea name="author_comment" maxlength="1500" rows="3" placeholder="Несколько слов автора о релизе"></textarea></label><div class="releaseTracksTitle"><h3>Треклист</h3><span>До 40 МБ на трек</span></div><div id="releaseTracks">${releaseTrackRow(1)}</div><button class="addTrackButton" id="addTrackButton" type="button" onclick="addReleaseTrack()">＋ Добавить трек</button><button class="button" type="submit">Опубликовать</button></form><div class="previewPanel"><p class="eyebrow">ПРЕДПРОСМОТР ОБЛОЖКИ</p><img id="uploadCoverPreview" class="previewImage hidden" alt="Обложка"><div class="previewPlaceholder">♫</div><p class="mutedSmall">PNG/JPG · до 4 МБ. Аудио MP3/FLAC/WAV · до 40 МБ на трек.</p></div></div>`);
+ accountPage('Добавить релиз',`<p class="studioLead">Заполни данные релиза и добавь треки, как в кабинете музыкального дистрибьютора.</p><div class="studioGrid"><form id="addReleaseForm" class="settingsCard form studioForm">${releaseFormHtml(false)}<label>Тип релиза<select name="release_type" onchange="changeReleaseType()"><option value="single">Сингл</option><option value="ep">EP</option><option value="album">Альбом</option></select></label><div class="releaseTypeInfo"><span id="releaseTypeEffective">Сингл</span><p id="releaseTypeHint"></p></div>${romReleaseDateFields()}${romRgbControls()}${romPlatformFields()}<label>Комментарий автора (необязательно)<textarea name="author_comment" maxlength="1500" rows="3" placeholder="Несколько слов автора о релизе"></textarea></label><div class="releaseTracksTitle"><h3>Треклист</h3><span>До 40 МБ на трек</span></div><label class="romBatchTracks">Выбрать сразу несколько треков<input type="file" accept="${AUDIO_ACCEPT}" multiple onchange="romAddMultipleTracks(this)"><small>Загрузка начнётся сразу. Пока файлы загружаются, можно изменить названия и feat.</small></label><div id="releaseTracks">${releaseTrackRow(1)}</div><button class="addTrackButton" id="addTrackButton" type="button" onclick="addReleaseTrack()">＋ Добавить трек</button><button class="button" type="submit">Опубликовать</button></form><div class="previewPanel"><p class="eyebrow">ПРЕДПРОСМОТР ОБЛОЖКИ</p><img id="uploadCoverPreview" class="previewImage hidden" alt="Обложка"><div class="previewPlaceholder">♫</div><p class="mutedSmall">PNG/JPG · до 4 МБ. Аудио MP3/FLAC/WAV · до 40 МБ на трек.</p></div></div>`);
  updateReleaseTracks();$('#addReleaseForm').addEventListener('submit',e=>submitRomUpload(e,'/api/albums'));
 }
 
@@ -720,7 +748,7 @@ async function showAddRelease(){
 function imagePreview(input,target){const img=document.querySelector(target);if(!img)return;const url=input.value.trim();if(/^https:\/\/[^\s]+$/i.test(url)){img.src=url;img.classList.remove('hidden')}else{img.removeAttribute('src');img.classList.add('hidden')}}
 function showTrackSubmission(){
  if(!currentUser)return openAuth();if(!currentUser.is_artist)return toast('Загрузка доступна только артистам с зелёной ноткой.');
- accountPage('Отправить релиз',`<p class="studioLead">Заполни данные релиза и загрузи треки. После отправки заявка появится у модератора ROM — автоматической публикации нет.</p><div class="studioGrid"><form id="addReleaseForm" class="settingsCard form studioForm">${releaseFormHtml(false)}<label>Тип релиза<select name="release_type" onchange="changeReleaseType()"><option value="single">Сингл</option><option value="ep">EP</option><option value="album">Альбом</option></select></label><div class="releaseTypeInfo"><span id="releaseTypeEffective">Сингл</span><p id="releaseTypeHint"></p></div>${romReleaseDateFields()}${romRgbControls()}${romPlatformFields()}<label>Комментарий автора (необязательно)<textarea name="author_comment" maxlength="1500" rows="3" placeholder="Несколько слов автора о релизе"></textarea></label><div class="releaseTracksTitle"><h3>Треклист</h3><span>До 40 МБ на трек</span></div><div id="releaseTracks">${releaseTrackRow(1)}</div><button class="addTrackButton" id="addTrackButton" type="button" onclick="addReleaseTrack()">＋ Добавить трек</button><button class="button" type="submit">Отправить на рассмотрение</button></form><div class="previewPanel"><p class="eyebrow">ПРЕДПРОСМОТР ОБЛОЖКИ</p><img id="uploadCoverPreview" class="previewImage hidden" alt="Обложка"><div class="previewPlaceholder">♫</div><p class="mutedSmall">Обложка PNG/JPG до 4 МБ. MP3/FLAC/WAV до 40 МБ на трек. Релиз проверяется администрацией.</p></div></div>`);
+ accountPage('Отправить релиз',`<p class="studioLead">Заполни данные релиза и загрузи треки. После отправки заявка появится у модератора ROM — автоматической публикации нет.</p><div class="studioGrid"><form id="addReleaseForm" class="settingsCard form studioForm">${releaseFormHtml(false)}<label>Тип релиза<select name="release_type" onchange="changeReleaseType()"><option value="single">Сингл</option><option value="ep">EP</option><option value="album">Альбом</option></select></label><div class="releaseTypeInfo"><span id="releaseTypeEffective">Сингл</span><p id="releaseTypeHint"></p></div>${romReleaseDateFields()}${romRgbControls()}${romPlatformFields()}<label>Комментарий автора (необязательно)<textarea name="author_comment" maxlength="1500" rows="3" placeholder="Несколько слов автора о релизе"></textarea></label><div class="releaseTracksTitle"><h3>Треклист</h3><span>До 40 МБ на трек</span></div><label class="romBatchTracks">Выбрать сразу несколько треков<input type="file" accept="${AUDIO_ACCEPT}" multiple onchange="romAddMultipleTracks(this)"><small>Загрузка начнётся сразу. Пока файлы загружаются, можно изменить названия и feat.</small></label><div id="releaseTracks">${releaseTrackRow(1)}</div><button class="addTrackButton" id="addTrackButton" type="button" onclick="addReleaseTrack()">＋ Добавить трек</button><button class="button" type="submit">Отправить на рассмотрение</button></form><div class="previewPanel"><p class="eyebrow">ПРЕДПРОСМОТР ОБЛОЖКИ</p><img id="uploadCoverPreview" class="previewImage hidden" alt="Обложка"><div class="previewPlaceholder">♫</div><p class="mutedSmall">Обложка PNG/JPG до 4 МБ. MP3/FLAC/WAV до 40 МБ на трек. Релиз проверяется администрацией.</p></div></div>`);
  updateReleaseTracks();$('#addReleaseForm').addEventListener('submit',e=>submitRomUpload(e,'/api/submissions'));
 }
 
