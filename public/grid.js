@@ -1,21 +1,25 @@
-/* ROM living aurora background — animated, release-color aware, no pointer tracking. */
+/* ROM dark aurora: restrained, slow, lightweight, release-color aware. */
 (()=>{'use strict';
  const canvas=document.getElementById('romGridCanvas');if(!canvas)return;
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let w=0,h=0,dpr=1,last='',rgb=[139,255,114],current=[139,255,114],previous=0;
- function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.ceil(w*dpr);canvas.height=Math.ceil(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
- function color(){const raw=getComputedStyle(document.body).getPropertyValue('--rom-grid-color').trim();if(raw===last)return;last=raw;const m=/^#([a-f\d]{6})$/i.exec(raw);rgb=m?[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)):[139,255,114]}
- function tone(mix=0){return current.map(v=>Math.round(v+(255-v)*mix)).join(',')}
- function glow(x,y,r,alpha,bright=0){const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=tone(bright);g.addColorStop(0,`rgba(${c},${alpha})`);g.addColorStop(.35,`rgba(${c},${alpha*.54})`);g.addColorStop(.7,`rgba(${c},${alpha*.17})`);g.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
- function ribbon(t,index){const phase=t*(index%2?-.74:1)+(index*2.15),base=h*(.28+index*.19),amp=h*(.10+index*.022),thick=Math.max(95,h*.20);ctx.save();ctx.globalCompositeOperation='screen';for(let layer=4;layer>=0;layer--){const width=thick*(.48+layer*.34);const alpha=(.035+(4-layer)*.013)*(index===1?.88:1);ctx.beginPath();for(let x=-80;x<=w+90;x+=15){const y=base+Math.sin(x/w*7.0+phase)*amp+Math.sin(x/w*3.1-phase*.75)*amp*.54+Math.cos(phase*.7+index)*h*.07;if(x===-80)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.lineWidth=width;ctx.strokeStyle=`rgba(${tone(layer===0?.34:.08)},${alpha})`;ctx.shadowColor=`rgba(${tone(.18)},.4)`;ctx.shadowBlur=layer===0?38:14;ctx.stroke()}ctx.restore()}
- function render(t){requestAnimationFrame(render);if(t-previous<33)return;previous=t;if(document.hidden||!document.body.classList.contains('romGridActive'))return;color();for(let i=0;i<3;i++)current[i]+=(rgb[i]-current[i])*.055;ctx.clearRect(0,0,w,h);const time=reduced.matches?0:t*.00032;const scale=Math.max(w,h);
- glow(w*(.18+.21*Math.sin(time*.83)),h*(.27+.19*Math.cos(time*.7)),scale*.65,.22,.07);
- glow(w*(.79+.16*Math.sin(time*.62+1.6)),h*(.68+.21*Math.sin(time*.93)),scale*.68,.18,.18);
- glow(w*(.51+.23*Math.cos(time*.55+2)),h*(.90+.13*Math.sin(time*.77)),scale*.55,.11,.08);
- for(let i=0;i<3;i++)ribbon(time,i);
- // A subtle drifting shimmer adds motion even when the broad aurora is near its turning point.
- if(!reduced.matches){ctx.save();ctx.globalCompositeOperation='screen';const x=w*(.5+.45*Math.sin(time*.48));const g=ctx.createLinearGradient(x-180,0,x+180,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,`rgba(${tone(.35)},.027)`);g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(x-180,0,360,h);ctx.restore()}
+ let w=0,h=0,scale=1,lastColor='',target=[139,255,114],current=[139,255,114],lastFrame=0;
+ function resize(){w=innerWidth;h=innerHeight;scale=Math.min(devicePixelRatio||1,1.15);canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);ctx.setTransform(scale,0,0,scale,0,0)}
+ function updateColor(){const raw=getComputedStyle(document.body).getPropertyValue('--rom-grid-color').trim();if(raw===lastColor)return;lastColor=raw;const m=/^#([a-f\d]{6})$/i.exec(raw);target=m?[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)):[139,255,114]}
+ function rgb(){return current.map(v=>Math.round(v)).join(',')}
+ function glow(x,y,r,alpha){const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=rgb();g.addColorStop(0,`rgba(${c},${alpha})`);g.addColorStop(.42,`rgba(${c},${alpha*.32})`);g.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
+ function wave(t,index){const center=h*(index===0?.34:.76),amplitude=h*(index===0?.105:.085),period=index===0?5.0:4.2,phase=t*(index===0?1:-.7)+index*2.7;
+  const top=[],bottom=[],step=28,thickness=h*(index===0?.19:.16);
+  for(let x=-step;x<=w+step;x+=step){const y=center+Math.sin(x/Math.max(w,1)*period+phase)*amplitude+Math.sin(x/Math.max(w,1)*2.1-phase*.57)*amplitude*.38;top.push([x,y-thickness*.5]);bottom.push([x,y+thickness*.5])}
+  ctx.beginPath();top.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));bottom.reverse().forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();
+  const grad=ctx.createLinearGradient(0,center-thickness,0,center+thickness);const c=rgb();grad.addColorStop(0,`rgba(${c},0)`);grad.addColorStop(.42,`rgba(${c},${index===0?.052:.037})`);grad.addColorStop(.55,`rgba(${c},${index===0?.062:.046})`);grad.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=grad;ctx.fill()}
+ function draw(ms){requestAnimationFrame(draw);if(ms-lastFrame<50)return;lastFrame=ms;
+  if(document.hidden||!document.body.classList.contains('romGridActive')){ctx.clearRect(0,0,w,h);return}
+  updateColor();for(let i=0;i<3;i++)current[i]+=(target[i]-current[i])*.075;
+  ctx.clearRect(0,0,w,h);const t=reduced.matches?0:ms*.000095;const r=Math.max(w,h);
+  glow(w*(.12+.09*Math.sin(t*.7)),h*(.29+.08*Math.cos(t*.8)),r*.48,.085);
+  glow(w*(.89+.08*Math.sin(t*.61+1.5)),h*(.77+.08*Math.sin(t*.67)),r*.45,.072);
+  wave(t,0);wave(t,1);
  }
- addEventListener('resize',resize,{passive:true});resize();requestAnimationFrame(render);
+ addEventListener('resize',resize,{passive:true});resize();requestAnimationFrame(draw);
 })();
