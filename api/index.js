@@ -80,7 +80,7 @@ if(path==='/api/blob-upload'&&method==='POST'){
    return {allowedContentTypes:kind==='decoration'?['image/png']:kind==='cover'||kind==='avatar'?['image/png','image/jpeg']:['audio/mpeg','audio/mp3','audio/flac','audio/x-flac','audio/wav','audio/wave','audio/x-wav'],maximumSizeInBytes:kind==='decoration'?4*1024*1024:kind==='avatar'?2*1024*1024:kind==='cover'?4*1024*1024:40*1024*1024,addRandomSuffix:true,tokenPayload:JSON.stringify({userId:u.id,kind})};
   },onUploadCompleted:async()=>{}});
   return send(res,200,result);
- }catch(e){console.error('Blob upload error:',e);return send(res,503,{error:'Не удалось получить разрешение Vercel Blob: '+e.message});}
+ }catch(e){console.error('Blob upload error:',e);return send(res,400,{error:'Ошибка загрузки Blob: '+e.message});}
 }
 if(path==='/api/verify-code'&&method==='POST'){
  const u=await me(req);if(!u)return send(res,401,{error:'Войди в аккаунт.'});
