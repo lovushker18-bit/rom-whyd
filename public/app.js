@@ -679,9 +679,10 @@ async function uploadRomFile(file,kind,button){
  const original=button?.textContent;
  try{
   const blob=await window.romBlobUpload(`${kind==='decoration'?'decorations':kind==='avatar'?'avatars':image?'covers':'audio'}/${name}`,file,{
-   access:'public',handleUploadUrl:'/api/blob-upload',multipart:!image,
-   onUploadProgress:({percentage})=>{if(button)button.textContent=`Загрузка ${Math.round(percentage)}%…`}
+   access:'public',handleUploadUrl:'/api/blob-upload',multipart:false,
+   onUploadProgress:({percentage})=>{if(button)button.textContent=percentage>=100?'Ожидание подтверждения сервера…':`Загрузка ${Math.min(99,Math.round(percentage))}%…`}
   });
+  if(!blob?.url||!/^https:\/\//.test(blob.url))throw Error('Сервер не подтвердил загрузку файла.');
   return blob.url;
  }finally{if(button)button.textContent=original;}
 }
